@@ -26,25 +26,17 @@ private theorem rec_eq (n : ℕ) : a (n + 2) = sInf {k | eligible n k} := by
   rw [a]
   simp [eligible]
 
-/-- One of 2, 6 and 30 has a prime-divisor count distinct from both forbidden counts. -/
+/-- Three fixed numbers supply three distinct counts. -/
 private theorem fresh_base (c d : ℕ) :
     ∃ b : ℕ, 1 < b ∧ primeCount b ≠ c ∧ primeCount b ≠ d := by
-  have h2 : primeCount 2 = 1 := by norm_num [primeCount]
-  have h6 : primeCount 6 = 2 := by
-    unfold primeCount
-    rw [show (6 : ℕ) = 2 * 3 by decide, Nat.primeFactors_mul (by decide) (by decide),
-      Nat.prime_two.primeFactors, Nat.prime_three.primeFactors]
-    decide
-  have h30 : primeCount 30 = 3 := by
-    unfold primeCount
-    rw [show (30 : ℕ) = 2 * (3 * 5) by decide, Nat.primeFactors_mul (by decide) (by decide),
-      Nat.primeFactors_mul (by decide) (by decide), Nat.prime_two.primeFactors,
-      Nat.prime_three.primeFactors, (show Nat.Prime 5 by decide).primeFactors]
-    decide
-  rcases (show (1 ≠ c ∧ 1 ≠ d) ∨ (2 ≠ c ∧ 2 ≠ d) ∨ (3 ≠ c ∧ 3 ≠ d) by omega) with h | h | h
-  · exact ⟨2, by decide, h2 ▸ h⟩
-  · exact ⟨6, by decide, h6 ▸ h⟩
-  · exact ⟨30, by decide, h30 ▸ h⟩
+  have h₂ : primeCount 2 = 1 := by decide +kernel
+  have h₆ : primeCount 6 = 2 := by decide +kernel
+  have h₃₀ : primeCount 30 = 3 := by decide +kernel
+  by_contra! h
+  have h2 := h 2 (by decide)
+  have h6 := h 6 (by decide)
+  have h30 := h 30 (by decide)
+  omega
 
 private theorem step (n : ℕ) : IsLeast {k | eligible n k} (a (n + 2)) := by
   obtain ⟨b, hb, hc, hd⟩ := fresh_base (primeCount (a (n + 1))) (primeCount (a n))
@@ -66,19 +58,18 @@ private theorem initial₀ : a 0 = 1 := by rw [a]; decide
 private theorem initial₁ : a 1 = 2 := by rw [a]; decide
 
 private theorem distinct {i j : ℕ} (h : i < j) : a j ≠ a i := by
-  rcases j with _ | j
+  rcases j with _ | (_ | j)
   · omega
-  rcases j with _ | n
-  · have hi : i = 0 := by omega
-    simp [hi, initial₀, initial₁]
-  · exact (step n).1.2.1 ⟨i, h⟩
+  · have : i = 0 := by omega
+    simp [this, initial₀, initial₁]
+  · exact (step j).1.2.1 ⟨i, h⟩
 
 theorem injective : Function.Injective a := by
   intro i j h
-  rcases lt_trichotomy i j with hlt | heq | hgt
-  · exact False.elim (distinct hlt h.symm)
-  · exact heq
-  · exact False.elim (distinct hgt h)
+  by_contra! hij
+  rcases lt_or_gt_of_ne hij with hlt | hgt
+  · exact distinct hlt h.symm
+  · exact distinct hgt h
 
 private theorem positive (n : ℕ) : 0 < a n := by
   rcases n with _ | (_ | n)
@@ -103,19 +94,16 @@ theorem range_eq : Set.range a = Set.Ici 1 := by
     have hle : a (j + 2) ≤ k := (step j).2 helig
     have := hN (show j + 2 ∈ a ⁻¹' Set.Iic k from hle)
     omega
-  by_cases h₀ : primeCount k = primeCount (a N)
-  · apply cannot (N + 1) (by omega) <;> rw [h₀]
-    · exact (step N).1.2.2.2.symm
-    · by_cases hN0 : N = 0
-      · subst N
-        rw [initial₀, initial₁]; norm_num [primeCount]
-      · obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hN0
-        exact (step j).1.2.2.1.symm
-  by_cases h₁ : primeCount k = primeCount (a (N + 1))
-  · apply cannot (N + 2) (by omega) <;> rw [h₁]
-    · exact (step (N+1)).1.2.2.2.symm
-    · exact (step N).1.2.2.1.symm
-  exact cannot N le_rfl h₁ h₀
+  -- The three consecutive counts starting here are pairwise distinct.
+  have hab := (step (N + 1)).1.2.2.1
+  have hbc := (step (N + 2)).1.2.2.1
+  have hac := (step (N + 2)).1.2.2.2
+  by_cases ha : primeCount k = primeCount (a (N + 2))
+  · exact cannot (N + 3) (by omega) (ha.trans_ne hac.symm) (ha.trans_ne hab.symm)
+  by_cases hb : primeCount k = primeCount (a (N + 3))
+  · exact cannot (N + 4) (by omega) (fun hc => (step (N + 3)).1.2.2.2 (hc.symm.trans hb))
+      (hb.trans_ne hbc.symm)
+  exact cannot (N + 2) (by omega) hb ha
 
 end ShannonPermutation
 

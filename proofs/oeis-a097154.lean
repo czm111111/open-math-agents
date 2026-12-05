@@ -16,8 +16,7 @@ lemma foldr_max_le : ∀ (L : List ℕ) (M : ℕ), (∀ d ∈ L, d ≤ M) → L.
 lemma maxDigit_le_nine (x : ℕ) : maxDigit x ≤ 9 := by
   unfold maxDigit
   refine foldr_max_le _ 9 fun d hd => ?_
-  have hlt : d < 10 := Nat.digits_lt_base (by norm_num) hd
-  omega
+  exact Nat.le_of_lt_succ (Nat.digits_lt_base (by decide) hd)
 
 lemma le_foldr_max {L : List ℕ} {d : ℕ} (hd : d ∈ L) : d ≤ L.foldr max 0 := by
   induction L with
@@ -47,12 +46,7 @@ lemma no_large_fixed {x : ℕ} (hx : 100 ≤ x) (hrev : reverse x = x + 9) : Fal
   set L := Nat.digits 10 x
   have hL_lt : ∀ d ∈ L, d < 10 := fun d hd => Nat.digits_lt_base (by norm_num) hd
   have hofL : Nat.ofDigits 10 L = x := Nat.ofDigits_digits 10 x
-  have hL_len : 3 ≤ L.length := by
-    by_contra hlt
-    have h1 : x < 10 ^ L.length := by rw [← hofL]; exact Nat.ofDigits_lt_base_pow_length (by decide) hL_lt
-    have h2 : L.length ≤ 2 := by omega
-    have h3 : 10 ^ L.length ≤ 10 ^ 2 := Nat.pow_le_pow_right (by norm_num) h2
-    omega
+  have hL_len : 2 < L.length := (Nat.lt_digits_length_iff (by decide) x).2 hx
   -- Split L = d0 :: d1 :: R with R nonempty and last element a
   cases hL0 : L with
   | nil => rw [hL0] at hL_len; simp at hL_len
@@ -61,11 +55,11 @@ lemma no_large_fixed {x : ℕ} (hx : 100 ≤ x) (hrev : reverse x = x + 9) : Fal
     | nil => rw [hL0, hL1] at hL_len; simp at hL_len
     | cons d1 R =>
       have hR_ne : R ≠ [] := by grind
-      have hR_split : R = R.dropLast ++ [R.getLast hR_ne] := (List.dropLast_append_getLast hR_ne).symm
-      set M := R.dropLast
-      set a := R.getLast hR_ne
-      set k := M.length
-      have hL_eq : L = d0 :: d1 :: (M ++ [a]) := by grind
+      let M := R.dropLast
+      let a := R.getLast hR_ne
+      let k := M.length
+      have hL_eq : L = d0 :: d1 :: (M ++ [a]) := by
+        rw [hL0, hL1, List.dropLast_append_getLast hR_ne]
       have hd0 : d0 < 10 := hL_lt d0 (by rw [hL_eq]; simp)
       have hd1 : d1 < 10 := hL_lt d1 (by rw [hL_eq]; simp)
       have ha_lt : a < 10 := hL_lt a (by rw [hL_eq]; simp)
@@ -104,18 +98,15 @@ lemma no_large_fixed {x : ℕ} (hx : 100 ≤ x) (hrev : reverse x = x + 9) : Fal
           omega
         omega
       have hd0_eq : d0 = a + 1 := by omega
-      -- Step B: Size comparison forces d1 = 0 AND x % 100 ≥ 91 forces d1 = 9, contradiction!
+      -- The next digit of the reversal would push it past x + 9 unless it is zero.
       have hrev_ge : (a + 1) * (100 * 10 ^ k) + 10 * 10 ^ k * d1 ≤ reverse x := by
         rw [hrev_decomp, hd0_eq]
         grind
       have hd1_zero : d1 = 0 := by grind
-      have hx_lower : (a + 1) * (100 * 10 ^ k) ≤ x + 9 := by nlinarith
+      -- But x lies within 9 of a multiple of 100, so its tens digit is nine.
       have hx_mod100 : x % 100 = d0 + 10 * d1 := by grind
-      have h100_dvd : 100 ∣ (a + 1) * (100 * 10 ^ k) := ⟨(a + 1) * 10 ^ k, by ring⟩
-      rcases h100_dvd with ⟨Q, hQ⟩
-      rw [hQ] at hx_lower hx_upper
-      have hx_rem : x % 100 ≥ 91 := by omega
-      rw [hx_mod100, hd1_zero] at hx_rem
+      have hmultiple : (a + 1) * (100 * 10 ^ k) = 100 * ((a + 1) * 10 ^ k) := by ring
+      rw [hmultiple] at hx_upper hrev_ge
       omega
 
 lemma main_proof : {x : ℕ | f x = x} = {0, 89} := by
@@ -123,21 +114,20 @@ lemma main_proof : {x : ℕ | f x = x} = {0, 89} := by
   simp only [Set.mem_insert_iff, Set.mem_singleton_iff]
   constructor
   · intro hfx
-    by_cases hx0 : x = 0
-    · exact Or.inl hx0
-    · right
-      have hmd_pos : 1 ≤ maxDigit x := maxDigit_pos hx0
-      have hmd_le : maxDigit x ≤ 9 := maxDigit_le_nine x
-      have hrev_eq : reverse x = x + maxDigit x := by
-        change reverse x - maxDigit x = x at hfx
-        omega
-      have hmod9 : (x + maxDigit x) % 9 = x % 9 := by
-        rw [← hrev_eq, reverse_mod_nine]
-      have hmd9 : maxDigit x = 9 := by omega
-      rw [hmd9] at hrev_eq
-      by_cases hlt : x < 100
-      · exact small_fixed x hlt hmd9 hrev_eq
-      · exact (no_large_fixed (by omega) hrev_eq).elim
+    by_cases hx : x = 0
+    · exact Or.inl hx
+    right
+    have hpos := maxDigit_pos hx
+    have hle := maxDigit_le_nine x
+    change reverse x - maxDigit x = x at hfx
+    have hr : reverse x = x + maxDigit x := by omega
+    have hm := reverse_mod_nine x
+    rw [hr] at hm
+    have hd : maxDigit x = 9 := by omega
+    rw [hd] at hr
+    by_cases h : x < 100
+    · exact small_fixed x h hd hr
+    · exact (no_large_fixed (by omega) hr).elim
   · aesop
 
 end OeisA097154
