@@ -166,6 +166,74 @@ private theorem prime_has_witness {p : ℕ} (hp : p.Prime) :
       rw [hq, map_neg, map_natCast, mul_neg, ← sub_eq_add_neg] at hn
       exact hn
 
+private theorem not_four_dvd_of_congruences {n y : ℕ} (h : selfridgeCongruences n y) :
+    ¬ 4 ∣ n := by
+  intro hn
+  let : Nontrivial (ZMod 4) := ⟨⟨0, 1, by decide⟩⟩
+  let q := minusModulus 4 y
+  let R := AdjoinRoot q
+  let r : R := AdjoinRoot.root q
+  let φ : ZMod n →+* R := (AdjoinRoot.of q).comp (ZMod.castHom hn (ZMod 4))
+  have hc : φ (y : ZMod n) = (y : R) := map_natCast φ y
+  have hr : r^2 - (y : R) * r + 1 = 0 := by
+    have hq := AdjoinRoot.eval₂_root q
+    change eval₂ (AdjoinRoot.of q) r
+      (X^2 - C (y : ZMod 4) * X + 1) = 0 at hq
+    simp only [eval₂_add, eval₂_sub, eval₂_mul, eval₂_pow, eval₂_C, eval₂_X,
+      eval₂_one] at hq
+    rwa [map_natCast] at hq
+  have hm : eval₂ φ r (minusModulus n y) = 0 := by
+    simpa only [minusModulus, eval₂_add, eval₂_sub, eval₂_mul, eval₂_pow, eval₂_C,
+      eval₂_X, eval₂_one, hc] using hr
+  have hp : eval₂ φ (-r) (plusModulus n y) = 0 := by
+    simp only [plusModulus, eval₂_add, eval₂_mul, eval₂_pow, eval₂_C, eval₂_X,
+      eval₂_one, hc, neg_sq]
+    linear_combination hr
+  have hm' : (r+2)^(n+1) = 5+2*(y:R) := by
+    simpa only [map_pow, map_add, map_mul, map_natCast, map_ofNat, AdjoinRoot.lift_root] using
+      congrArg (AdjoinRoot.lift φ r hm) h.1
+  have hp' : (-r+2)^(n+1) = 5-2*(y:R) := by
+    simpa only [map_pow, map_add, map_sub, map_mul, map_natCast, map_ofNat,
+      AdjoinRoot.lift_root] using congrArg (AdjoinRoot.lift φ (-r) hp) h.2
+  have hfour : (4 : R) = 0 := by
+    simpa only [map_ofNat, map_zero] using
+      congrArg (AdjoinRoot.of q) (show (4 : ZMod 4) = 0 by decide)
+  have hnOdd : Odd (n+1) := Nat.odd_iff.mpr (by omega)
+  have hs : -r + 2 = -(r+2) := by
+    linear_combination hfour
+  rw [hs, hnOdd.neg_pow] at hp'
+  have hten : (10 : R) = 0 := by
+    linear_combination -hm' - hp'
+  have hqmonic : q.Monic := by
+    dsimp [q, minusModulus]
+    rw [sub_eq_add_neg, add_assoc]
+    apply monic_X_pow_add
+    apply (degree_add_le _ _).trans_lt
+    apply max_lt
+    · rw [degree_neg]
+      exact (degree_mul_le _ _).trans_lt (by
+        exact lt_of_le_of_lt (add_le_add degree_C_le degree_X_le) (by decide))
+    · exact degree_one_le.trans_lt (by decide)
+  have hqdeg : q.natDegree = 2 := by
+    dsimp [q, minusModulus]
+    simpa only [map_neg, neg_mul, sub_eq_add_neg, C_1, one_mul] using
+      (natDegree_quadratic (a := (1 : ZMod 4)) (b := -(y : ZMod 4)) (c := (1 : ZMod 4)) (by decide))
+  have hd : q.degree = (2 : ℕ) := by
+    have hnz : q ≠ 0 := fun h => by simp [h] at hqdeg
+    rw [degree_eq_natDegree hnz, hqdeg]
+  have hc0 : AdjoinRoot.mk q (C (10 : ZMod 4)) = 0 := by
+    simpa only [AdjoinRoot.mk_C, map_ofNat] using hten
+  have hmod : C (10 : ZMod 4) %ₘ q = 0 := by
+    rw [← AdjoinRoot.modByMonicHom_mk hqmonic, hc0, map_zero]
+  have hlow : (C (10 : ZMod 4)).degree < q.degree := by
+    rw [hd]
+    exact degree_C_le.trans_lt (by decide)
+  have hrem : C (10 : ZMod 4) %ₘ q = C (10 : ZMod 4) :=
+    (modByMonic_eq_self_iff (p := C (10 : ZMod 4)) hqmonic).mpr hlow
+  rw [hrem] at hmod
+  have hne : (10 : ZMod 4) ≠ 0 := by decide
+  exact hne (Polynomial.C_eq_zero.mp hmod)
+
 /-- With squarefree modulus, the local constraints at distinct primes can be combined by CRT. -/
 def H1 : Prop :=
   ∀ n y : ℕ, 1 < n → Squarefree n → 0 < y →
@@ -174,7 +242,7 @@ def H1 : Prop :=
 
 /-- Repeated prime factors require controlling the congruences modulo prime powers. -/
 def H2 : Prop :=
-  ∀ n y : ℕ, 1 < n → ¬ Squarefree n → 0 < y →
+  ∀ n y : ℕ, 1 < n → ¬ Squarefree n → (¬ 4 ∣ n) → 0 < y →
     kroneckerSym ((y : ℤ)^2 - 4) n = -1 →
     selfridgeCongruences n y → False
 
@@ -190,6 +258,6 @@ theorem main : H1 → H2 → type_of% @OMA.S_oeis_a205526.main := by
     · simp [kroneckerSym] at hsym
   by_cases hsf : Squarefree n
   · exact h1 n y hn hsf hy hsym hcong
-  · exact (h2 n y hn hsf hy hsym hcong).elim
+  · exact (h2 n y hn hsf (not_four_dvd_of_congruences hcong) hy hsym hcong).elim
 
 end OMA.R_oeis_a205526_R1
